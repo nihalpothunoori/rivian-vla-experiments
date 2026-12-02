@@ -51,7 +51,7 @@ fi
 
 # ------------------------------------------------------------------ 3. python environment
 say "python $(cat .python-version) + .venv from uv.lock"
-uv python install "$(cat .python-version)"
+uv python install --no-bin "$(cat .python-version)"   # --no-bin: write nothing outside the checkout
 GIT_LFS_SKIP_SMUDGE=1 uv sync --frozen --python "$(cat .python-version)"
 say "openpi's patched Gemma / SigLIP / PaliGemma modules -> transformers"
 SITE="$(.venv/bin/python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
