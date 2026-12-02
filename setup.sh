@@ -50,8 +50,9 @@ if [ "${LIBERO:-0}" = "1" ] || [ "${LIBERO_DOCKER:-0}" = "1" ]; then
 fi
 
 # ------------------------------------------------------------------ 3. python environment
-say "python env (.venv) from uv.lock"
-GIT_LFS_SKIP_SMUDGE=1 uv sync --frozen --python 3.11
+say "python $(cat .python-version) + .venv from uv.lock"
+uv python install "$(cat .python-version)"
+GIT_LFS_SKIP_SMUDGE=1 uv sync --frozen --python "$(cat .python-version)"
 say "openpi's patched Gemma / SigLIP / PaliGemma modules -> transformers"
 SITE="$(.venv/bin/python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
 cp -r src/openpi/models_pytorch/transformers_replace/* "$SITE/transformers/"
