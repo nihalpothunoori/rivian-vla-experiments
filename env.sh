@@ -1,9 +1,9 @@
 # Source before running anything by hand:   source env.sh
-# Keeps uv, Python, caches and downloads inside this checkout -- nothing machine-specific is hardcoded.
+# Keeps the tools, caches and downloads inside this checkout -- nothing machine-specific is hardcoded.
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export OPENPI_ROOT="$ROOT"                                # src/openpi/repo_paths.py resolves outputs/ from this
 
-export PATH="$ROOT/.tools/uv:$PATH"                       # uv installed by setup.sh
+export PATH="$ROOT/.tools/uv:$PATH"                       # uv, only with PACKAGES=pypi ./setup.sh
 export UV_CACHE_DIR="${UV_CACHE_DIR:-$ROOT/.cache/uv}"
 export UV_PYTHON_INSTALL_DIR="$ROOT/.tools/python"
 export UV_PYTHON_PREFERENCE=only-managed

@@ -13,11 +13,36 @@ the openpi code it needs is already in `src/openpi/`. The ONNX graph build lives
 ```bash
 git clone git@github.com:nihalpothunoori/rivian-vla-experiments.git
 cd rivian-vla-experiments
-huggingface-cli login            # or: export HF_TOKEN=hf_...   (the two HF repos below are private)
-./setup.sh                       # uv + Python 3.11 + .venv from uv.lock + weights/data from HF (~22 GB)
-source env.sh                    # puts .venv/bin first on PATH; source it in every new shell
-python scripts/verify_models.py  # loads + runs every shipped model on 4 held-out samples; exit 0 = pass
+./reproduce.sh        # setup + weights + verify every shipped model; exit code 0 = everything passed
 ```
+
+That one command is the whole procedure. `reproduce.sh` runs `setup.sh` (the environment, then the weights and
+data, about 22 GB) and then `scripts/verify_models.py`, which loads and runs every shipped model on 4 held-out
+samples. It ends with `ALL PASS`. Re-running skips every finished setup step.
+
+To work in the repo afterwards, source the environment in each new shell:
+
+```bash
+source env.sh                    # puts .venv/bin first on PATH
+python scripts/verify_models.py  # the same check by hand
+```
+
+`setup.sh` needs a Linux x86_64 machine (glibc 2.28 or newer: Ubuntu 20.04+, Debian 10+, RHEL 8+) with `bash`,
+`curl` and `tar`, about 45 GB of free disk and 32 GB of RAM. Nothing else has to be installed first, and
+nothing is written outside this folder.
+
+**Hugging Face token.** The weights and data are in two private Hugging Face repos. Once the environment is
+built, `setup.sh` checks whether it can already read them, with `HF_TOKEN` if set (`HF_TOKEN=hf_xxx ./setup.sh`)
+or a saved `huggingface-cli login`. If neither works, it stops, asks you to paste an access token, and continues
+only when a token works. It does not save the token.
+
+**Python environment.** `.venv` is built from conda-forge, not from pypi.org: the exact builds in
+`conda-linux-64.txt`, installed with `micromamba`. Four packages that conda-forge does not carry at the pinned
+version (`lerobot`, `jaxtyping`, `orbax-checkpoint`, `augmax`) are installed from their GitHub source archives,
+listed with checksums in `source-packages.txt`. The versions that matter for the numbers are the ones in
+`uv.lock` (torch 2.7.1, transformers 4.53.2, numpy 1.26.4, jax 0.5.3, flax 0.10.2, safetensors 0.5.3); some
+others differ, for example torchao 0.12 instead of 0.17 and tensorstore 0.1.65 instead of 0.1.74.
+`PACKAGES=pypi ./setup.sh` builds the original environment from `uv.lock` instead; it needs pypi.org.
 
 `setup.sh` is safe to re-run: finished steps are skipped. Options are environment variables:
 
@@ -27,7 +52,10 @@ python scripts/verify_models.py  # loads + runs every shipped model on 4 held-ou
 | `SKIP_WEIGHTS=1` | build the environment only, no downloads |
 | `LIBERO=1` | also fetch the LIBERO simulator source (`third_party/libero`, a submodule). Only needed for closed-loop evals. |
 | `LIBERO_DOCKER=1` | also build the LIBERO client docker image (needs docker + the NVIDIA container toolkit) |
+| `HF_TOKEN=hf_xxx` | the Hugging Face token to download with |
 | `HF_MODEL_REPO`, `HF_DATA_REPO` | use other Hugging Face repos |
+| `OUTPUTS_FROM=/path/to/outputs` | copy the weights and data from a folder that already has them instead of downloading |
+| `PACKAGES=pypi` | build `.venv` from pypi.org with uv and `uv.lock` instead of conda-forge |
 
 ## The models
 
@@ -71,7 +99,7 @@ Add `--device cpu` when there is no GPU. Without `--export` the script builds th
 Two private Hugging Face repos. `setup.sh` downloads them into `outputs/`, keeping the same relative paths, and
 checks every file against `checksums/SHA256SUMS`.
 
-**Model repo [`nihalpothunoori/rivian-pi05-quant`](https://huggingface.co/nihalpothunoori/rivian-pi05-quant)**
+**Model repo [`riviannp/rivian-pi05-quant`](https://huggingface.co/riviannp/rivian-pi05-quant)**
 
 | file in the HF repo | local path | used by |
 |---|---|---|
@@ -84,7 +112,7 @@ checks every file against `checksums/SHA256SUMS`.
 The teacher is openpi's public `gs://openpi-assets/checkpoints/pi05_libero` converted to PyTorch bf16 (fp32
 norms). It is mirrored here so the builds use these exact bytes.
 
-**Dataset repo [`nihalpothunoori/rivian-pi05-quant-data`](https://huggingface.co/datasets/nihalpothunoori/rivian-pi05-quant-data)**
+**Dataset repo [`riviannp/rivian-pi05-quant-data`](https://huggingface.co/datasets/riviannp/rivian-pi05-quant-data)**
 
 | file | local path | what it is |
 |---|---|---|
@@ -102,7 +130,7 @@ data loader).
 ## Verifying
 
 ```bash
-python scripts/verify_models.py                          # teacher + both payloads, 4 samples, GPU if present
+python scripts/verify_models.py                          # teacher + both payloads, 4 samples, GPU if present and free
 python scripts/verify_models.py --models w8a16 --n 8 --device cpu
 ```
 
@@ -162,10 +190,10 @@ To get the weights as an ordinary float checkpoint (dequantized `weight_q * weig
 
 ## Known traps
 
-* **Source `env.sh` first.** It sets `OPENPI_ROOT`, which tells the code where `outputs/` is. It also keeps uv,
-  Python and the caches inside the checkout. `OPENPI_DATA_HOME=.cache/openpi` is where the tokenizer must be.
+* **Source `env.sh` first.** It sets `OPENPI_ROOT`, which tells the code where `outputs/` is. It also keeps the
+  tools and caches inside the checkout. `OPENPI_DATA_HOME=.cache/openpi` is where the tokenizer must be.
 * **The transformers patch.** openpi replaces Gemma / SigLIP / PaliGemma modules inside the installed
-  `transformers`. `setup.sh` copies them and asserts it. A `uv sync` by hand undoes it: re-run `./setup.sh`.
+  `transformers`. `setup.sh` copies them and asserts it. Reinstalling `transformers` by hand undoes it: re-run `./setup.sh`.
 * **`--no-deps` on the LIBERO client.** Without it, compose starts its own unquantized server, and you evaluate the
   wrong model.
 * **Payloads need openpi to unpickle.** `model.pt` holds the integer tensors plus the module structure. Load it with
@@ -179,7 +207,8 @@ To get the weights as an ordinary float checkpoint (dequantized `weight_q * weig
   longer for W8A16. Prefer a GPU, or download the payloads.
 * **`serve_int_sim_policy.py --variant hybrid` is legacy and broken.** It reads a precision map from a deleted
   output (`outputs/pi05_libero_w16_mixed/sanity.json`). Use `scripts/serve_hybrid_v2_policy.py` for the hybrid.
-* **PyPI blocked?** `uv sync` needs pypi.org and download.pytorch.org. Behind a mirror, set `UV_DEFAULT_INDEX=...`.
+* **PyPI blocked?** The default setup does not use pypi.org. Only `PACKAGES=pypi` does; behind a mirror, set
+  `UV_DEFAULT_INDEX=...` for it.
 
 ---
 
@@ -500,7 +529,9 @@ src/openpi/pruning/            LaCo prune + distill pipeline
 scripts/                       serve_*, model_check, export_float_weights, compute_norm_stats
 examples/libero/               the eval client (Docker) + compose.yml
 examples/simple_client/        random-input client, for profiling
+reproduce.sh                   the one entry point: setup.sh, then scripts/verify_models.py
 setup.sh, env.sh                one-shot setup; per-shell environment
+conda-linux-64.txt, source-packages.txt   the exact packages setup.sh installs
 outputs/teacher_pytorch/       the FP bf16 teacher — every build loads this
 outputs/calibration_64_v2.pt   the calibration set (LIBERO-40, 64 samples, 30 tasks)
 outputs/models/<name>/model.pt  the quantized payloads (strict_int16, w8a16)

@@ -1,0 +1,7 @@
+# Packages conda-forge does not carry at the version uv.lock pins. setup.sh downloads each archive from GitHub,
+# checks its sha256, and installs it into .venv with pip (no dependency resolution, no package index).
+# name  sha256  url  [subdirectory]
+jaxtyping e391c5e88b218a1b48b94ddb583591c2516ef231ae1cd7e815146b386a874a7d https://github.com/patrick-kidger/jaxtyping/archive/refs/tags/v0.2.36.tar.gz
+lerobot 2455b2ed303778f8bcd570caceae0b22c97908eaaf029dff868d9f237b495c00 https://github.com/huggingface/lerobot/archive/0cf864870cf29f4738d3ade893e6fd13fbd7cdb5.tar.gz
+orbax-checkpoint 4c58cc2e52624c35f43a2405f28e0d6f7b77668fd917fea1f2aa283716000f81 https://github.com/google/orbax/archive/refs/tags/v0.11.13.tar.gz checkpoint
+augmax e54ab0f355a6e7382d928ae4c960bad1a706778622b7764570b5ac345513c5dc https://github.com/khdlr/augmax/archive/refs/tags/v0.4.1.tar.gz

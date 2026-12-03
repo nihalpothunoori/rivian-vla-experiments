@@ -53,6 +53,7 @@ MODELS = {
 CORR_FLOOR = {"strict_int16": 0.99, "w8a16": 0.90}
 REFERENCE = REPO / "reference/verify_actions.json"
 NUM_STEPS = 8
+AUTO_CUDA_FREE_GIB = 18  # --device auto uses the GPU only when this much of it is free
 
 
 def raw_element() -> dict:
@@ -123,7 +124,12 @@ def main() -> int:
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s", force=True)
 
-    device = ("cuda" if torch.cuda.is_available() else "cpu") if a.device == "auto" else a.device
+    device = a.device
+    if device == "auto":
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        if device == "cuda" and torch.cuda.mem_get_info()[0] < AUTO_CUDA_FREE_GIB * 2**30:
+            LOG.info("GPU 0 has under %d GiB free (another job is using it): running on cpu", AUTO_CUDA_FREE_GIB)
+            device = "cpu"
     names = [m.strip() for m in a.models.split(",") if m.strip()]
     unknown = set(names) - set(MODELS)
     if unknown:
