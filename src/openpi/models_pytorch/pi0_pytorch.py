@@ -81,6 +81,20 @@ def make_att_2d_masks(pad_masks, att_masks):
     return att_2d_masks & pad_2d_masks
 
 
+def return_freed_tensors_to_os() -> None:
+    """Make glibc hand freed tensors of 1 MiB and up straight back to the OS.
+
+    By default it keeps anything under 32 MiB, so a load that moves the model to a GPU still
+    holds the freed CPU copy, and building a quantized graph piles up to 13 GiB of dead RAM.
+    """
+    import ctypes
+
+    try:
+        ctypes.CDLL("libc.so.6").mallopt(-3, 1 << 20)  # M_MMAP_THRESHOLD
+    except OSError:
+        pass
+
+
 def build_for_loading(config) -> "PI0Pytorch":
     """PI0Pytorch with the random init skipped, for callers that load every weight right after.
 
@@ -89,6 +103,7 @@ def build_for_loading(config) -> "PI0Pytorch":
     """
     from transformers.modeling_utils import no_init_weights
 
+    return_freed_tensors_to_os()
     with no_init_weights():
         model = PI0Pytorch(config)
     model.paligemma_with_expert.paligemma.tie_weights()  # skipped along with the init
