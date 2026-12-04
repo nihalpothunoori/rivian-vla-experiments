@@ -33,3 +33,5 @@ printf '\n==== verify every shipped model (scripts/verify_models.py)\n'
 source "$ROOT/env.sh"
 python scripts/verify_models.py "$@" 2>&1 | grep --line-buffered -E "verify_models: (====|GPU|[a-z0-9_]+: \{)|^model |^teacher |^strict_int16 |^w8a16 |ALL PASS|SOME CHECKS FAILED|Error|Traceback"
 printf '\nPASS: every model loaded, ran and met its correlation floor. Details: outputs/verify/\n'
+printf 'Next, all three models on recorded LIBERO-40 and LIBERO-90 demonstrations (downloads about 2 GB):\n'
+printf '    source env.sh && python scripts/eval_libero_dataset.py\n'

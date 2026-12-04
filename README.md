@@ -154,6 +154,34 @@ Unit tests (~10 s):
 python -m pytest src/openpi/full_graph_quant src/openpi/omni_respin_w8a8 -q
 ```
 
+## Evaluating on recorded demonstrations
+
+Runs after `./reproduce.sh`; no simulator or docker.
+
+```bash
+python scripts/eval_libero_dataset.py                                    # LIBERO-40 + LIBERO-90, 1 episode per task
+python scripts/eval_libero_dataset.py --suites libero_90 --episodes-per-task 5 --frames-per-episode 8
+python scripts/eval_libero_dataset.py --models w8a16 --tasks 10          # 10 tasks, teacher + one model
+```
+
+It pulls demonstrations from the public LeRobot datasets `physical-intelligence/libero` (LIBERO-40) and
+`jesbu1/libero_90_lerobot` (LIBERO-90) into `data/lerobot/`. Only the episodes a run needs are downloaded, about
+18 MB each; the full datasets are 33 GB and 65 GB. Each model gets the frame's two images, state and task prompt
+and returns a 10-step action chunk. The table reports the mean absolute difference from the demonstrator's next
+10 actions (`mae_vs_demo`) and the correlation with the FP teacher on the same frame and noise. This is an
+open-loop check, not a success rate. Results go to `outputs/eval_libero/`.
+
+The default run downloads 2 GB (113 episodes, 226 frames) and takes about 13 minutes on one A10G:
+
+| suite | model | mae_vs_demo | corr vs teacher |
+|---|---|---|---|
+| LIBERO-40 | FP teacher | 0.0187 | 1 |
+| LIBERO-40 | strict int16 | 0.0189 | 0.9999 |
+| LIBERO-40 | W8A16 | 0.0319 | 0.9859 |
+| LIBERO-90 | FP teacher | 0.1182 | 1 |
+| LIBERO-90 | strict int16 | 0.1184 | 0.9932 |
+| LIBERO-90 | W8A16 | 0.1228 | 0.9674 |
+
 ## Running and evaluating
 
 Serve a model (blocks; port 8000):
