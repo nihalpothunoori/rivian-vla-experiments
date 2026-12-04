@@ -198,9 +198,8 @@ def main() -> int:
             r["mse_mean"] = float(np.mean([m for _, m in cm]))
             r["corr_floor"] = CORR_FLOOR[name]
             r["corr_ok"] = r["corr_mean"] >= CORR_FLOOR[name]
-        if ref and name in ref["actions"]:
-            k = min(len(acts), len(ref["actions"][name]))
-            diffs = [float(np.abs(np.asarray(ref["actions"][name][i]) - acts[i]).max()) for i in range(k)]
+        if ref and len(ref["actions"].get(name, [])) == len(acts):  # other --n values use other samples
+            diffs = [float(np.abs(np.asarray(x) - y).max()) for x, y in zip(ref["actions"][name], acts, strict=True)]
             r["reference_device"] = ref["device"]
             r["max_abs_diff_vs_reference"] = max(diffs)
         passed = r["policy_ok"] and r["finite"] and r.get("corr_ok", True)

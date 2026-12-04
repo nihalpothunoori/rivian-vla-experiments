@@ -31,10 +31,10 @@ def load_fp_model(device: str = "cuda"):
     import safetensors.torch
 
     import openpi.training.config as _config
-    from openpi.models_pytorch.pi0_pytorch import PI0Pytorch
+    from openpi.models_pytorch.pi0_pytorch import build_for_loading
 
     cfg = dataclasses.replace(_config.get_config("pi05_libero").model, pytorch_compile_mode=None)
-    model = PI0Pytorch(cfg)
+    model = build_for_loading(cfg)
     safetensors.torch.load_model(model, str(CHECKPOINT / "model.safetensors"))
     model.paligemma_with_expert.to_bfloat16_for_selected_params("bfloat16")
     model.eval().requires_grad_(False).to(device)

@@ -255,12 +255,13 @@ def load_int_graph(
         ``(model, meta)``.
     """
     import openpi.training.config as _config
-    from openpi.models_pytorch.pi0_pytorch import PI0Pytorch
+    from openpi.models_pytorch.pi0_pytorch import build_for_loading
 
     from openpi.full_graph_quant.int_sim.graph_builder import apply_int_sim_graph
 
     path = pathlib.Path(path)
-    blob = torch.load(path, map_location="cpu", weights_only=False)
+    # mmap: the payload stays on disk instead of sitting in RAM next to the model it is copied into
+    blob = torch.load(path, map_location="cpu", weights_only=False, mmap=True)
     meta, sd = blob["meta"], blob["state_dict"]
     if meta.get("payload_version") != PAYLOAD_VERSION:
         raise ValueError(
@@ -269,7 +270,7 @@ def load_int_graph(
         )
 
     cfg = dataclasses.replace(_config.get_config(meta["config_name"]).model, pytorch_compile_mode=None)
-    model = PI0Pytorch(cfg)
+    model = build_for_loading(cfg)
     model.paligemma_with_expert.to_bfloat16_for_selected_params("bfloat16")
     model.eval().requires_grad_(False).to(device)
 

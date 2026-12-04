@@ -81,6 +81,20 @@ def make_att_2d_masks(pad_masks, att_masks):
     return att_2d_masks & pad_2d_masks
 
 
+def build_for_loading(config) -> "PI0Pytorch":
+    """PI0Pytorch with the random init skipped, for callers that load every weight right after.
+
+    The fp32 random init is what makes a plain build peak at about 15 GiB of RAM; without it the
+    build peaks near the model's final 8 GiB.
+    """
+    from transformers.modeling_utils import no_init_weights
+
+    with no_init_weights():
+        model = PI0Pytorch(config)
+    model.paligemma_with_expert.paligemma.tie_weights()  # skipped along with the init
+    return model
+
+
 class PI0Pytorch(nn.Module):
     def __init__(self, config):
         super().__init__()
