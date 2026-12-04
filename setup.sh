@@ -194,6 +194,7 @@ get_token() {
 }
 
 say "weights and data -> outputs/"
+[ ! -d outputs ] || echo "checking the files already in outputs/ (sha256 of about 20 GB; a minute or two, no progress shown)"
 if files_ok; then
     echo "already there, checksums OK"
 else

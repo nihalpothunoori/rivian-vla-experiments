@@ -53,7 +53,7 @@ MODELS = {
 CORR_FLOOR = {"strict_int16": 0.99, "w8a16": 0.90}
 REFERENCE = REPO / "reference/verify_actions.json"
 NUM_STEPS = 8
-AUTO_CUDA_FREE_GIB = 18  # --device auto uses the GPU only when this much of it is free
+AUTO_CUDA_FREE_GIB = 18  # --device auto uses a GPU only when it has this much free
 
 
 def raw_element() -> dict:
@@ -115,6 +115,42 @@ def corr_mse(a: np.ndarray, b: np.ndarray) -> tuple[float, float]:
     return float(np.corrcoef(a, b)[0, 1]), float(np.mean((a - b) ** 2))
 
 
+def measure(name: str, device: str, obs, noises):
+    """Load one model, run the policy path and the model path, and time each."""
+    t0 = time.time()
+    policy, model = load(name, device)
+    t_load = time.time() - t0
+    t0 = time.time()
+    out = policy.infer(raw_element())["actions"]
+    t_infer = time.time() - t0
+    t0 = time.time()
+    acts = run_model(model, obs, noises, device)
+    return out, acts, t_load, t_infer, (time.time() - t0) / len(obs)
+
+
+def gpu_free_bytes(index: int) -> int:
+    try:  # NVML reads the counter without creating a CUDA context on that GPU
+        import pynvml
+
+        return int(pynvml.nvmlDeviceGetMemoryInfo(torch.cuda._get_pynvml_handler(index)).free)  # noqa: SLF001
+    except Exception:  # noqa: BLE001
+        return torch.cuda.mem_get_info(index)[0]
+
+
+def pick_device() -> str:
+    """--device auto: the GPU with the most free memory, or the CPU when no GPU has enough."""
+    if not torch.cuda.is_available():
+        return "cpu"
+    free = [gpu_free_bytes(i) for i in range(torch.cuda.device_count())]
+    best = max(range(len(free)), key=free.__getitem__)
+    if free[best] < AUTO_CUDA_FREE_GIB * 2**30:
+        LOG.info("no GPU has %d GiB free (other jobs are using them): running on cpu", AUTO_CUDA_FREE_GIB)
+        return "cpu"
+    torch.cuda.set_device(best)
+    LOG.info("using GPU %d (%.1f GiB free)", best, free[best] / 2**30)
+    return "cuda"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--models", default=",".join(MODELS), help=f"comma list from {list(MODELS)}")
@@ -124,12 +160,7 @@ def main() -> int:
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s", force=True)
 
-    device = a.device
-    if device == "auto":
-        device = "cuda" if torch.cuda.is_available() else "cpu"
-        if device == "cuda" and torch.cuda.mem_get_info()[0] < AUTO_CUDA_FREE_GIB * 2**30:
-            LOG.info("GPU 0 has under %d GiB free (another job is using it): running on cpu", AUTO_CUDA_FREE_GIB)
-            device = "cpu"
+    device = pick_device() if a.device == "auto" else a.device
     names = [m.strip() for m in a.models.split(",") if m.strip()]
     unknown = set(names) - set(MODELS)
     if unknown:
@@ -141,19 +172,19 @@ def main() -> int:
 
     results, actions, ok = {}, {}, True
     for name in names:
-        LOG.info("==== %s on %s", name, device)
-        t0 = time.time()
-        policy, model = load(name, device)
-        t_load = time.time() - t0
-
-        t0 = time.time()
-        out = policy.infer(raw_element())["actions"]
-        t_infer = time.time() - t0
+        for attempt in (0, 1):
+            LOG.info("==== %s on %s", name, device)
+            try:
+                out, acts, t_load, t_infer, t_run = measure(name, device, obs, noises)
+                break
+            except torch.OutOfMemoryError:
+                if attempt or a.device != "auto" or device != "cuda":
+                    raise
+                LOG.info("the GPU ran out of memory (another job took it): %s and the rest run on cpu", name)
+                device = "cpu"
+            gc.collect()
+            torch.cuda.empty_cache()
         policy_ok = out.shape == (10, 7) and bool(np.isfinite(out).all())
-
-        t0 = time.time()
-        acts = run_model(model, obs, noises, device)
-        t_run = (time.time() - t0) / len(obs)
         actions[name] = acts
         r = {
             "load_s": round(t_load, 1), "policy_infer_s": round(t_infer, 1), "sample_actions_s": round(t_run, 1),
@@ -177,7 +208,6 @@ def main() -> int:
         ok &= passed
         results[name] = r
         LOG.info("%s: %s", name, json.dumps(r))
-        del policy, model
         gc.collect()
         if device == "cuda":
             torch.cuda.empty_cache()
